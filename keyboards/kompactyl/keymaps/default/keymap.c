@@ -186,12 +186,20 @@ static bool handle_mod_tap_oneshot(uint8_t mt_key, uint8_t oneshot_mods) {
     return false;
 }
 
-void toggle_lang(void) {
-    register_code(KC_LGUI);
-    tap_code(KC_SPACE);
-    wait_ms(50);
-    unregister_code(KC_LGUI);
-    wait_ms(50);
+static void toggle_lang(void) {
+    const uint8_t mods    = get_mods();
+    const uint8_t weak    = get_weak_mods();
+    const uint8_t oneshot = get_oneshot_mods();
+
+    clear_mods();
+    clear_weak_mods();
+    clear_oneshot_mods();
+    tap_code16(G(KC_SPC));
+
+    set_mods(mods);
+    set_weak_mods(weak);
+    send_keyboard_report();
+    add_oneshot_mods(oneshot);
 }
 
 static bool handle_repeatable_key(uint16_t kc, bool pressed) {
