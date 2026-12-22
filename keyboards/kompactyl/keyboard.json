@@ -11,8 +11,7 @@
     "features": {
         "bootmagic": true,
         "extrakey": true,
-        "magic": false,
-        "nkro": true
+        "magic": false
     },
     "split": {
         "enabled": true,
