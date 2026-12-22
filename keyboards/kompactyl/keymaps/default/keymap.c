@@ -127,11 +127,12 @@ static bool is_en(void) {
     return (default_layer_state & (1UL << _EN_LTS)) != 0;
 }
 
-// Only physical shortcut keys count, not one-shots or the GUI sent by toggle_lang().
+// Track physical shortcut keys separately from the GUI sent by toggle_lang().
 static uint8_t held_shortcut_mods;
 
 static void sync_shortcut_layer(void) {
-    const bool active = is_ru() && held_shortcut_mods;
+    const uint8_t oneshot = get_oneshot_mods();
+    const bool    active  = is_ru() && (held_shortcut_mods || oneshot == MOD_HYPR || oneshot == MOD_CGA);
     if (active == layer_state_is(_EN_LTS)) {
         return;
     }
@@ -141,6 +142,10 @@ static void sync_shortcut_layer(void) {
     } else {
         layer_off(_EN_LTS);
     }
+}
+
+void oneshot_mods_changed_user(uint8_t mods) {
+    sync_shortcut_layer();
 }
 
 static void track_shortcut_mod(uint8_t keycode, bool pressed) {
