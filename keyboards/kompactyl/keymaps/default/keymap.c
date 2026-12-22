@@ -1,7 +1,6 @@
 #include QMK_KEYBOARD_H
 #include "keymap_russian.h"
 #include "usb_device_state.h"
-#include "wait.h"
 
 #define MOD_CGA (MOD_LCTL | MOD_LGUI | MOD_LALT)
 
@@ -308,7 +307,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 }
 
 void keyboard_post_init_user(void) {
-    wait_ms(200);
     set_language(_EN_LTS);
 }
 
