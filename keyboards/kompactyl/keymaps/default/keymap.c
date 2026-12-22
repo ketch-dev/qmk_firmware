@@ -1,4 +1,5 @@
 #include QMK_KEYBOARD_H
+#include "usb_device_state.h"
 #include "wait.h"
 
 // clang-format off
@@ -350,4 +351,16 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 void keyboard_post_init_user(void) {
     wait_ms(200);
     to_en();
+}
+
+void notify_usb_device_state_change_user(struct usb_device_state state) {
+    // A host reboot can reset USB without cutting keyboard power. A normal resume skips INIT.
+    static bool awaiting_configuration = false;
+
+    if (state.configure_state == USB_DEVICE_STATE_INIT) {
+        awaiting_configuration = true;
+    } else if (state.configure_state == USB_DEVICE_STATE_CONFIGURED && awaiting_configuration) {
+        awaiting_configuration = false;
+        to_en();
+    }
 }
