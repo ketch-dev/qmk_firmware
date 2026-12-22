@@ -1,4 +1,5 @@
 #include QMK_KEYBOARD_H
+#include "keymap_russian.h"
 #include "usb_device_state.h"
 #include "wait.h"
 
@@ -21,6 +22,10 @@ enum custom_keycodes {
     U_DQT,
     U_QUES,
     U_SLSH,
+    RU_LBRC,
+    RU_RBRC,
+    RU_QUOT,
+    RU_GRV,
 
     URU_NUM,
 
@@ -39,11 +44,6 @@ enum custom_keycodes {
     UEN_AMPR,
     UEN_PIPE,
     UEN_QUOT,
-
-    RU_LBRC,
-    RU_RBRC,
-    RU_QUOT,
-    RU_GRV,
 };
 
 // clang-format off
@@ -86,6 +86,25 @@ bool curr_pressed      = false;
 uint16_t prev_prev_keycode = KC_NO;
 uint16_t prev_keycode      = KC_NO;
 uint16_t curr_keycode      = KC_NO;
+
+typedef struct {
+    uint16_t en;
+    uint16_t ru;
+} symbol_t;
+
+static const symbol_t symbols[] = {
+    [U_DOT   - U_DOT] = {KC_DOT,  RU_DOT},
+    [U_COMM  - U_DOT] = {KC_COMM, RU_COMM},
+    [U_SCLN  - U_DOT] = {KC_SCLN, RU_SCLN},
+    [U_CLN   - U_DOT] = {KC_COLN, RU_COLN},
+    [U_DQT   - U_DOT] = {KC_DQUO, RU_DQUO},
+    [U_QUES  - U_DOT] = {KC_QUES, RU_QUES},
+    [U_SLSH  - U_DOT] = {KC_SLSH, RU_SLSH},
+    [RU_LBRC - U_DOT] = {KC_NO,   RU_HA},   // Х
+    [RU_RBRC - U_DOT] = {KC_NO,   RU_HARD}, // Ъ
+    [RU_QUOT - U_DOT] = {KC_NO,   RU_E},    // Э
+    [RU_GRV  - U_DOT] = {KC_NO,   RU_YO},   // Ё
+};
 
 static const uint16_t en_table[] = {
     KC_LBRC, // UEN_LBRC
@@ -203,21 +222,10 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     prev_keycode = curr_keycode;
     curr_keycode = keycode;
 
-    static uint16_t u_dot_kc  = KC_NO;
-    static uint16_t u_comm_kc = KC_NO;
-    static uint16_t u_scln_kc = KC_NO;
-    static uint16_t u_cln_kc  = KC_NO;
-    static uint16_t u_dqt_kc  = KC_NO;
-    static uint16_t u_ques_kc = KC_NO;
-    static uint16_t u_slsh_kc = KC_NO;
     static uint16_t uru_num_kc = KC_NO;
     static bool     uru_num_switched = false;
     static uint8_t  uen_active_count = 0;
     static bool     uen_switched = false;
-    static uint16_t ru_lbrc_kc = KC_NO;
-    static uint16_t ru_rbrc_kc = KC_NO;
-    static uint16_t ru_quot_kc = KC_NO;
-    static uint16_t ru_grv_kc  = KC_NO;
 
     switch (keycode) {
         case KC_LCTL:
@@ -228,73 +236,18 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         case KC_MT_LALT_CGA:
             return handle_mod_tap_oneshot(KC_LALT, MOD_BIT(KC_LGUI) | MOD_BIT(KC_LCTL) | MOD_BIT(KC_LALT));
 
-        case U_DOT:
-            if (curr_pressed) {
-                u_dot_kc = is_en() ? KC_DOT : KC_SLASH;
-            }
-            return handle_repeatable_key(u_dot_kc, curr_pressed);
+        case U_DOT ... RU_GRV: {
+            // Release the original keycode even if the language changed while held.
+            static uint16_t active[ARRAY_SIZE(symbols)];
+            const uint16_t  i = keycode - U_DOT;
 
-        case U_COMM:
             if (curr_pressed) {
-                u_comm_kc = is_en() ? KC_COMMA : S(KC_SLASH);
+                active[i] = is_en() ? symbols[i].en : symbols[i].ru;
             }
-            return handle_repeatable_key(u_comm_kc, curr_pressed);
+            return handle_repeatable_key(active[i], curr_pressed);
+        }
 
-        case U_SCLN:
-            if (curr_pressed) {
-                u_scln_kc = is_en() ? KC_SCLN : S(KC_4);
-            }
-            return handle_repeatable_key(u_scln_kc, curr_pressed);
-
-        case U_CLN:
-            if (curr_pressed) {
-                u_cln_kc = is_en() ? KC_COLON : S(KC_6);
-            }
-            return handle_repeatable_key(u_cln_kc, curr_pressed);
-
-        case U_DQT:
-            if (curr_pressed) {
-                u_dqt_kc = is_en() ? KC_DQT : S(KC_2);
-            }
-            return handle_repeatable_key(u_dqt_kc, curr_pressed);
-
-        case U_QUES:
-            if (curr_pressed) {
-                u_ques_kc = is_en() ? KC_QUES : S(KC_7);
-            }
-            return handle_repeatable_key(u_ques_kc, curr_pressed);
-
-        case U_SLSH:
-            if (curr_pressed) {
-                u_slsh_kc = is_en() ? KC_SLASH : S(KC_BSLS);
-            }
-            return handle_repeatable_key(u_slsh_kc, curr_pressed);
-
-        case RU_LBRC:
-            if (curr_pressed) {
-                ru_lbrc_kc = is_ru() ? KC_LBRC : KC_NO;
-            }
-            return handle_repeatable_key(ru_lbrc_kc, curr_pressed);
-
-        case RU_RBRC:
-            if (curr_pressed) {
-                ru_rbrc_kc = is_ru() ? KC_RBRC : KC_NO;
-            }
-            return handle_repeatable_key(ru_rbrc_kc, curr_pressed);
-
-        case RU_QUOT:
-            if (curr_pressed) {
-                ru_quot_kc = is_ru() ? KC_QUOT : KC_NO;
-            }
-            return handle_repeatable_key(ru_quot_kc, curr_pressed);
-
-        case RU_GRV:
-            if (curr_pressed) {
-                ru_grv_kc = is_ru() ? KC_GRV : KC_NO;
-            }
-            return handle_repeatable_key(ru_grv_kc, curr_pressed);
-
-        /* Russian # key - switches to RU only while held */
+        /* Russian № key - switches to RU only while held */
         case URU_NUM:
             if (curr_pressed) {
                 bool en_before = is_en();
@@ -302,7 +255,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 if (en_before) {
                     toggle_lang();
                 }
-                uru_num_kc = S(KC_3);
+                uru_num_kc = RU_NUM;
                 register_code16(uru_num_kc);
             } else {
                 unregister_code16(uru_num_kc);
