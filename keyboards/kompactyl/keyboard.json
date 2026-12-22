@@ -8,6 +8,12 @@
         "pid": "0xC4FA",
         "vid": "0xC4F3"
     },
+    "features": {
+        "bootmagic": true,
+        "extrakey": true,
+        "magic": false,
+        "nkro": true
+    },
     "split": {
         "enabled": true,
         "serial": {
