@@ -152,11 +152,6 @@ static void track_shortcut_mod(uint8_t keycode, bool pressed) {
     sync_shortcut_layer();
 }
 
-static void set_language(uint8_t layer) {
-    set_single_default_layer(layer);
-    sync_shortcut_layer();
-}
-
 typedef struct {
     uint16_t keycode;
     uint16_t timer;
@@ -216,92 +211,128 @@ static void toggle_lang(void) {
     add_oneshot_mods(oneshot);
 }
 
-static bool handle_repeatable_key(uint16_t kc, bool pressed) {
-    if (kc == KC_NO) {
+// The newest held symbol determines the host layout, independently of the shortcut layer.
+typedef struct {
+    uint16_t symbol;
+    uint8_t  key;
+    uint8_t  mods;
+    bool     en;
+} held_symbol_t;
+
+static held_symbol_t held_symbols[UEN_END - U_DOT - 1]; // Exclude UEN_BEGIN.
+static uint8_t       held_count;
+
+static bool host_is_en(void) {
+    return held_count ? held_symbols[held_count - 1].en : is_en();
+}
+
+// QMK consumes a one-shot on any report with keys down, even another key's release.
+static void send_symbol_release(void) {
+    const uint8_t oneshot = get_oneshot_mods();
+    clear_oneshot_mods();
+    send_keyboard_report();
+    add_oneshot_mods(oneshot);
+}
+
+// KC_NO cancels all symbols without toggling the host during a language reset.
+static void release_symbols(uint16_t symbol) {
+    const bool reset    = symbol == KC_NO;
+    const bool was_en   = host_is_en();
+    uint8_t    kept     = 0;
+    uint8_t    released = KC_NO;
+
+    for (uint8_t i = 0; i < held_count; i++) {
+        const held_symbol_t s = held_symbols[i];
+        if (reset || s.symbol == symbol) {
+            released = s.key;
+            del_key(s.key);
+            del_weak_mods(s.mods);
+        } else {
+            held_symbols[kept++] = s;
+        }
+    }
+    if (kept == held_count) {
+        return;
+    }
+    held_count = kept;
+
+    // Restore a shared key (№/#, [/{) before sending the report, without retriggering it.
+    for (uint8_t i = 0; i < held_count; i++) {
+        if (held_symbols[i].key == released) {
+            add_key(released);
+        }
+    }
+    if (held_count) {
+        add_weak_mods(held_symbols[held_count - 1].mods);
+    }
+    send_symbol_release();
+    if (!reset && was_en != host_is_en()) {
+        toggle_lang();
+    }
+}
+
+static bool press_symbol(uint16_t symbol, uint16_t output, bool en) {
+    if (output == KC_NO || held_count == ARRAY_SIZE(held_symbols)) {
         return false;
     }
-
-    if (pressed) {
-        register_code16(kc);
-    } else {
-        unregister_code16(kc);
+    if (en != host_is_en()) {
+        toggle_lang();
     }
 
+    const uint8_t key          = QK_MODS_GET_BASIC_KEYCODE(output);
+    const uint8_t mods         = QK_MODS_GET_MODS(output);
+    held_symbols[held_count++] = (held_symbol_t){symbol, key, mods, en};
+
+    // Protect a pending one-shot when retriggering a shared key.
+    if (get_oneshot_mods() && is_key_pressed(key)) {
+        del_key(key);
+        send_symbol_release();
+    }
+    add_weak_mods(mods);
+    register_code(key);
     return false;
+}
+
+static void set_language(uint8_t layer) {
+    release_symbols(KC_NO);
+    set_single_default_layer(layer);
+    sync_shortcut_layer();
 }
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     const bool pressed = record->event.pressed;
-    if (!handle_mod_tap_oneshot(keycode, pressed)) {
+    const bool pass    = handle_mod_tap_oneshot(keycode, pressed);
+
+    if (pressed) {
+        switch (keycode) {
+            case U_DOT ... RU_GRV: {
+                // Punctuation follows the host; Russian letters require the Russian base.
+                const bool     en = keycode >= RU_LBRC ? is_en() : host_is_en();
+                const symbol_t s  = symbols[keycode - U_DOT];
+                return press_symbol(keycode, en ? s.en : s.ru, en);
+            }
+            case URU_NUM:
+                return press_symbol(keycode, RU_NUM, false);
+            case UEN_BEGIN + 1 ... UEN_END - 1:
+                return press_symbol(keycode, en_table[keycode - UEN_BEGIN], true);
+        }
+
+        // QMK cleared weak mods. Don't restore an old Shift over an unrelated key.
+        for (uint8_t i = 0; i < held_count; i++) {
+            held_symbols[i].mods = 0;
+        }
+    } else if (keycode >= U_DOT && keycode < UEN_END && keycode != UEN_BEGIN) {
+        release_symbols(keycode);
         return false;
     }
 
-    static bool    uru_num_switched = false;
-    static uint8_t uen_active_count = 0;
-    static bool    uen_switched     = false;
-
-    switch (keycode) {
-        case KC_LCTL:
-            track_shortcut_mod(KC_LCTL, pressed);
-            return true;
-
-        case U_DOT ... RU_GRV: {
-            // Release the original keycode even if the language changed while held.
-            static uint16_t active[ARRAY_SIZE(symbols)];
-            const uint16_t  i = keycode - U_DOT;
-
-            if (pressed) {
-                active[i] = is_en() ? symbols[i].en : symbols[i].ru;
-            }
-            return handle_repeatable_key(active[i], pressed);
-        }
-
-        /* Russian № key - switches to RU only while held */
-        case URU_NUM:
-            if (pressed) {
-                uru_num_switched = is_en();
-                if (uru_num_switched) {
-                    toggle_lang();
-                }
-                register_code16(RU_NUM);
-            } else {
-                unregister_code16(RU_NUM);
-                if (uru_num_switched) {
-                    toggle_lang();
-                }
-                uru_num_switched = false;
-            }
-            return false;
-
-        /* Keep the host in English until the last overlapping symbol is released. */
-        case UEN_BEGIN + 1 ... UEN_END - 1: {
-            const uint16_t kc = en_table[keycode - UEN_BEGIN];
-            if (pressed) {
-                if (uen_active_count == 0) {
-                    uen_switched = is_ru();
-                    if (uen_switched) {
-                        toggle_lang();
-                    }
-                }
-                uen_active_count++;
-                register_code16(kc);
-            } else if (uen_active_count > 0) {
-                unregister_code16(kc);
-                uen_active_count--;
-                if (uen_active_count == 0 && uen_switched) {
-                    toggle_lang();
-                    uen_switched = false;
-                }
-            }
-            return false;
-        }
+    if (keycode == KC_LCTL) {
+        track_shortcut_mod(KC_LCTL, pressed);
+    } else if (keycode == KC_SPC && pressed && (get_mods() & MOD_MASK_GUI)) {
+        set_language(host_is_en() ? _RU_JCUKEN : _EN_LTS);
     }
 
-    if (keycode == KC_SPC && pressed && (get_mods() & MOD_MASK_GUI)) {
-        set_language(is_en() ? _RU_JCUKEN : _EN_LTS);
-    }
-
-    return true;
+    return pass;
 }
 
 void keyboard_post_init_user(void) {
@@ -313,6 +344,7 @@ void notify_usb_device_state_change_user(struct usb_device_state state) {
     static bool awaiting_configuration = false;
 
     if (state.configure_state == USB_DEVICE_STATE_INIT) {
+        release_symbols(KC_NO);
         awaiting_configuration = true;
     } else if (state.configure_state == USB_DEVICE_STATE_CONFIGURED && awaiting_configuration) {
         awaiting_configuration = false;
