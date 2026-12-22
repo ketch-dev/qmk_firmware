@@ -209,6 +209,8 @@ static void toggle_lang(void) {
     clear_weak_mods();
     clear_oneshot_mods();
     tap_code16(G(KC_SPC));
+    // Let the host finish switching layouts before sending the next key.
+    wait_ms(10);
 
     set_mods(mods);
     set_weak_mods(weak);
