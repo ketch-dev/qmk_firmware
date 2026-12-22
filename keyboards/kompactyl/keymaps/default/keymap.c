@@ -3,12 +3,13 @@
 #include "usb_device_state.h"
 #include "wait.h"
 
-enum sofle_layers {
+#define MOD_CGA (MOD_LCTL | MOD_LGUI | MOD_LALT)
+
+enum layers {
     _RU_JCUKEN,
     _EN_LTS,
     _NAV,
     _SYM,
-    _FS,
 };
 
 enum custom_keycodes {
@@ -79,13 +80,6 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 };
 
 // clang-format on
-bool prev_prev_pressed = false;
-bool prev_pressed      = false;
-bool curr_pressed      = false;
-
-uint16_t prev_prev_keycode = KC_NO;
-uint16_t prev_keycode      = KC_NO;
-uint16_t curr_keycode      = KC_NO;
 
 typedef struct {
     uint16_t en;
@@ -162,21 +156,45 @@ static void set_language(uint8_t layer) {
     sync_shortcut_layer();
 }
 
-static bool handle_mod_tap_oneshot(uint8_t mt_key, uint8_t oneshot_mods) {
-    static uint16_t timer;
-    bool            allow_mods = prev_keycode == curr_keycode && prev_pressed;
-    clear_oneshot_mods();
-    track_shortcut_mod(mt_key, curr_pressed);
+typedef struct {
+    uint16_t keycode;
+    uint16_t timer;
+} mod_tap_state_t;
 
-    if (curr_pressed) {
-        timer = timer_read();
+static bool handle_mod_tap_oneshot(uint16_t keycode, bool pressed) {
+    static mod_tap_state_t pending;
+    uint8_t                mt_key;
+    uint8_t                oneshot_mods;
+
+    switch (keycode) {
+        case KC_MT_LGUI_HYPR:
+            mt_key       = KC_LGUI;
+            oneshot_mods = MOD_HYPR;
+            break;
+        case KC_MT_LALT_CGA:
+            mt_key       = KC_LALT;
+            oneshot_mods = MOD_CGA;
+            break;
+        default:
+            // Any intervening event, including a release, cancels the tap.
+            pending.keycode = KC_NO;
+            return true;
+    }
+
+    clear_oneshot_mods();
+    track_shortcut_mod(mt_key, pressed);
+
+    if (pressed) {
+        pending.keycode = keycode;
+        pending.timer   = timer_read();
         register_code(mt_key);
     } else {
         unregister_code(mt_key);
 
-        if (allow_mods && timer_elapsed(timer) < TAPPING_TERM) {
+        if (pending.keycode == keycode && timer_elapsed(pending.timer) < TAPPING_TERM) {
             add_oneshot_mods(oneshot_mods);
         }
+        pending.keycode = KC_NO;
     }
     return false;
 }
@@ -212,15 +230,10 @@ static bool handle_repeatable_key(uint16_t kc, bool pressed) {
 }
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
-    clear_oneshot_layer_state(ONESHOT_PRESSED);
-
-    prev_prev_pressed = prev_pressed;
-    prev_pressed = curr_pressed;
-    curr_pressed = record->event.pressed;
-
-    prev_prev_keycode = prev_keycode;
-    prev_keycode = curr_keycode;
-    curr_keycode = keycode;
+    const bool pressed = record->event.pressed;
+    if (!handle_mod_tap_oneshot(keycode, pressed)) {
+        return false;
+    }
 
     static uint16_t uru_num_kc = KC_NO;
     static bool     uru_num_switched = false;
@@ -229,27 +242,23 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 
     switch (keycode) {
         case KC_LCTL:
-            track_shortcut_mod(KC_LCTL, curr_pressed);
+            track_shortcut_mod(KC_LCTL, pressed);
             return true;
-        case KC_MT_LGUI_HYPR:
-            return handle_mod_tap_oneshot(KC_LGUI, MOD_BIT(KC_LGUI) | MOD_BIT(KC_LCTL) | MOD_BIT(KC_LALT) | MOD_BIT(KC_LSFT));
-        case KC_MT_LALT_CGA:
-            return handle_mod_tap_oneshot(KC_LALT, MOD_BIT(KC_LGUI) | MOD_BIT(KC_LCTL) | MOD_BIT(KC_LALT));
 
         case U_DOT ... RU_GRV: {
             // Release the original keycode even if the language changed while held.
             static uint16_t active[ARRAY_SIZE(symbols)];
             const uint16_t  i = keycode - U_DOT;
 
-            if (curr_pressed) {
+            if (pressed) {
                 active[i] = is_en() ? symbols[i].en : symbols[i].ru;
             }
-            return handle_repeatable_key(active[i], curr_pressed);
+            return handle_repeatable_key(active[i], pressed);
         }
 
         /* Russian № key - switches to RU only while held */
         case URU_NUM:
-            if (curr_pressed) {
+            if (pressed) {
                 bool en_before = is_en();
                 uru_num_switched = en_before;
                 if (en_before) {
@@ -270,7 +279,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         /* Keep the host in English until the last overlapping symbol is released. */
         case UEN_LBRC ... UEN_QUOT: {
             const uint16_t kc = en_table[keycode - UEN_LBRC];
-            if (curr_pressed) {
+            if (pressed) {
                 if (uen_active_count == 0) {
                     uen_switched = is_ru();
                     if (uen_switched) {
@@ -291,7 +300,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         }
     }
 
-    if (keycode == KC_SPC && curr_pressed && (get_mods() & MOD_MASK_GUI)) {
+    if (keycode == KC_SPC && pressed && (get_mods() & MOD_MASK_GUI)) {
         set_language(is_en() ? _RU_JCUKEN : _EN_LTS);
     }
 
