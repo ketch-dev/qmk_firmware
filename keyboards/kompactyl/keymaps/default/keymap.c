@@ -29,6 +29,7 @@ enum custom_keycodes {
 
     URU_NUM,
 
+    UEN_BEGIN,
     UEN_LBRC,
     UEN_RBRC,
     UEN_LCBR,
@@ -44,6 +45,7 @@ enum custom_keycodes {
     UEN_AMPR,
     UEN_PIPE,
     UEN_QUOT,
+    UEN_END,
 };
 
 // clang-format off
@@ -99,22 +101,22 @@ static const symbol_t symbols[] = {
     [RU_GRV  - U_DOT] = {KC_NO,   RU_YO},   // Ё
 };
 
-static const uint16_t en_table[] = {
-    KC_LBRC, // UEN_LBRC
-    KC_RBRC, // UEN_RBRC
-    KC_LCBR, // UEN_LCBR
-    KC_RCBR, // UEN_RCBR
-    KC_LT,   // UEN_LT
-    KC_GT,   // UEN_GT
-    KC_GRV,  // UEN_GRV
-    KC_TILD, // UEN_TILD
-    KC_AT,   // UEN_AT
-    KC_HASH, // UEN_HASH
-    KC_DLR,  // UEN_DLR
-    KC_CIRC, // UEN_CIRC
-    KC_AMPR, // UEN_AMPR
-    KC_PIPE, // UEN_PIPE
-    KC_QUOT, // UEN_QUOT
+static const uint16_t en_table[UEN_END - UEN_BEGIN] = {
+    [UEN_LBRC - UEN_BEGIN] = KC_LBRC,
+    [UEN_RBRC - UEN_BEGIN] = KC_RBRC,
+    [UEN_LCBR - UEN_BEGIN] = KC_LCBR,
+    [UEN_RCBR - UEN_BEGIN] = KC_RCBR,
+    [UEN_LT   - UEN_BEGIN] = KC_LT,
+    [UEN_GT   - UEN_BEGIN] = KC_GT,
+    [UEN_GRV  - UEN_BEGIN] = KC_GRV,
+    [UEN_TILD - UEN_BEGIN] = KC_TILD,
+    [UEN_AT   - UEN_BEGIN] = KC_AT,
+    [UEN_HASH - UEN_BEGIN] = KC_HASH,
+    [UEN_DLR  - UEN_BEGIN] = KC_DLR,
+    [UEN_CIRC - UEN_BEGIN] = KC_CIRC,
+    [UEN_AMPR - UEN_BEGIN] = KC_AMPR,
+    [UEN_PIPE - UEN_BEGIN] = KC_PIPE,
+    [UEN_QUOT - UEN_BEGIN] = KC_QUOT,
 };
 
 bool is_ru(void) {
@@ -276,8 +278,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             return false;
 
         /* Keep the host in English until the last overlapping symbol is released. */
-        case UEN_LBRC ... UEN_QUOT: {
-            const uint16_t kc = en_table[keycode - UEN_LBRC];
+        case UEN_BEGIN + 1 ... UEN_END - 1: {
+            const uint16_t kc = en_table[keycode - UEN_BEGIN];
             if (pressed) {
                 if (uen_active_count == 0) {
                     uen_switched = is_ru();
