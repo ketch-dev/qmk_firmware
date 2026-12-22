@@ -119,11 +119,11 @@ static const uint16_t en_table[UEN_END - UEN_BEGIN] = {
     [UEN_QUOT - UEN_BEGIN] = KC_QUOT,
 };
 
-bool is_ru(void) {
+static bool is_ru(void) {
     return (default_layer_state & (1UL << _RU_JCUKEN)) != 0;
 }
 
-bool is_en(void) {
+static bool is_en(void) {
     return (default_layer_state & (1UL << _EN_LTS)) != 0;
 }
 
@@ -236,10 +236,9 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         return false;
     }
 
-    static uint16_t uru_num_kc = KC_NO;
-    static bool     uru_num_switched = false;
-    static uint8_t  uen_active_count = 0;
-    static bool     uen_switched = false;
+    static bool    uru_num_switched = false;
+    static uint8_t uen_active_count = 0;
+    static bool    uen_switched     = false;
 
     switch (keycode) {
         case KC_LCTL:
@@ -260,20 +259,17 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         /* Russian № key - switches to RU only while held */
         case URU_NUM:
             if (pressed) {
-                bool en_before = is_en();
-                uru_num_switched = en_before;
-                if (en_before) {
+                uru_num_switched = is_en();
+                if (uru_num_switched) {
                     toggle_lang();
                 }
-                uru_num_kc = RU_NUM;
-                register_code16(uru_num_kc);
+                register_code16(RU_NUM);
             } else {
-                unregister_code16(uru_num_kc);
+                unregister_code16(RU_NUM);
                 if (uru_num_switched) {
                     toggle_lang();
                 }
                 uru_num_switched = false;
-                uru_num_kc = KC_NO;
             }
             return false;
 
