@@ -19,9 +19,15 @@
 #define ONESHOT_TIMEOUT 250
 // -------------------------------------------------------------------------------
 
-// ========== Bootmagic (qwerty "q" on left and qwerty "y" on right) ==========
-#define BOOTMAGIC_ROW 1
-#define BOOTMAGIC_COLUMN 1
+// ========== Split handedness ==========
+#define EE_HANDS
+// -------------------------------------------------------------------------------
+
+// ========== Bootmagic (uses top left corner keys: "/" on left and "F6" on right) ==========
+#define BOOTMAGIC_ROW 0
+#define BOOTMAGIC_COLUMN 0
+#define BOOTMAGIC_ROW_RIGHT 5
+#define BOOTMAGIC_COLUMN_RIGHT 1
 // -------------------------------------------------------------------------------
 
 #define RP2040_BOOTLOADER_DOUBLE_TAP_RESET
