@@ -13,10 +13,30 @@
         "extrakey": true,
         "magic": false
     },
+    "tapping": {
+        "term": 250
+    },
+    "oneshot": {
+        "timeout": 250
+    },
+    "matrix_pins": {
+        "rows": ["GP9", "GP10", "GP11", "GP12", "GP13"],
+        "cols": ["GP2", "GP3", "GP4", "GP5", "GP6", "GP7", "GP8"]
+    },
+    "diode_direction": "ROW2COL",
     "split": {
         "enabled": true,
+        "bootmagic": {
+            "matrix": [5, 1]
+        },
         "serial": {
             "driver": "vendor"
+        },
+        "transport": {
+            "watchdog": true
+        },
+        "usb_detect": {
+            "polling_interval": 25
         }
     },
     "layouts": {
