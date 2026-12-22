@@ -114,7 +114,7 @@ uint16_t prev_prev_keycode = KC_NO;
 uint16_t prev_keycode      = KC_NO;
 uint16_t curr_keycode      = KC_NO;
 
-uint16_t en_table[] = {
+static const uint16_t en_table[] = {
     KC_LBRC, // UEN_LBRC
     KC_RBRC, // UEN_RBRC
     KC_LCBR, // UEN_LCBR
@@ -210,7 +210,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     static uint16_t u_slsh_kc = KC_NO;
     static uint16_t uru_num_kc = KC_NO;
     static bool     uru_num_switched = false;
-    static uint16_t uen_kc = KC_NO;
+    static uint8_t  uen_active_count = 0;
     static bool     uen_switched = false;
     static uint16_t ru_lbrc_kc = KC_NO;
     static uint16_t ru_rbrc_kc = KC_NO;
@@ -314,25 +314,28 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             }
             return false;
 
-        /* English symbols that are on Russian layer - switch to EN only while held */
-        case UEN_LBRC ... UEN_QUOT:
+        /* Keep the host in English until the last overlapping symbol is released. */
+        case UEN_LBRC ... UEN_QUOT: {
+            const uint16_t kc = en_table[keycode - UEN_LBRC];
             if (curr_pressed) {
-                bool ru_before = is_ru();
-                uen_switched = ru_before;
-                if (ru_before) {
-                    toggle_lang();
+                if (uen_active_count == 0) {
+                    uen_switched = is_ru();
+                    if (uen_switched) {
+                        toggle_lang();
+                    }
                 }
-                uen_kc = en_table[keycode - UEN_LBRC];
-                register_code16(uen_kc);
-            } else {
-                unregister_code16(uen_kc);
-                if (uen_switched) {
+                uen_active_count++;
+                register_code16(kc);
+            } else if (uen_active_count > 0) {
+                unregister_code16(kc);
+                uen_active_count--;
+                if (uen_active_count == 0 && uen_switched) {
                     toggle_lang();
+                    uen_switched = false;
                 }
-                uen_switched = false;
-                uen_kc = KC_NO;
             }
             return false;
+        }
     }
 
     if ((get_mods() & MOD_MASK_GUI) && curr_pressed) {
