@@ -38,9 +38,6 @@ enum custom_keycodes {
     KC_MT_LGUI_HYPR = SAFE_RANGE,
     KC_MT_LALT_CGA,
 
-    KC_LM_LGUI_HYPR,
-    KC_LM_LALT_CGA,
-
     U_DOT,
     U_COMM,
     U_SCLN,
@@ -79,8 +76,8 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         KC_PSLS ,KC_F1   ,KC_F2   ,KC_F3   ,KC_F4           ,KC_F5   ,          /**/                 KC_F6   ,KC_F7    ,KC_F8   ,KC_F9   ,KC_F10  ,KC_F11  ,
         KC_PAST ,KC_Q    ,KC_W    ,KC_E    ,KC_R            ,KC_T    ,          /**/                 KC_Y    ,KC_U     ,KC_I    ,KC_O    ,KC_P    ,KC_F12 ,
         KC_ESC  ,KC_A    ,KC_S    ,KC_D    ,KC_F            ,KC_G    ,          /**/                 KC_H    ,KC_J     ,KC_K    ,KC_L    ,KC_SCLN ,KC_ENT  ,
-        KC_PPLS ,KC_Z    ,KC_X    ,KC_C    ,KC_V            ,KC_B    ,KC_PCMM , /**/ KC_LM_LALT_CGA ,KC_N    ,KC_M     ,KC_COMM ,KC_DOT  ,U_DOT   ,XXXXXXX ,
-                          KC_TAB  ,KC_BSPC ,KC_LM_LGUI_HYPR ,LM(_EN_LTS, MOD_LCTL) ,KC_LSFT , /**/ MO(_NAV)       ,KC_SPC  ,MO(_SYM) ,KC_DEL  ,XXXXXXX
+        KC_PPLS ,KC_Z    ,KC_X    ,KC_C    ,KC_V            ,KC_B    ,KC_PCMM , /**/ KC_MT_LALT_CGA ,KC_N    ,KC_M     ,KC_COMM ,KC_DOT  ,U_DOT   ,XXXXXXX ,
+                          KC_TAB  ,KC_BSPC ,KC_MT_LGUI_HYPR ,KC_LCTL ,KC_LSFT , /**/ MO(_NAV)       ,KC_SPC  ,MO(_SYM) ,KC_DEL  ,XXXXXXX
     ),
     [_EN_LTS] = LAYOUT(
         KC_PSLS  ,KC_F1   ,KC_F2  ,KC_F3   ,KC_F4           ,KC_F5   ,          /**/                 KC_F6   ,KC_F7    ,KC_F8   ,KC_F9   ,KC_F10  ,KC_F11  ,
@@ -132,26 +129,6 @@ static const uint16_t en_table[] = {
     KC_QUOT, // UEN_QUOT
 };
 
-bool handle_mod_tap_oneshot(int16_t target_layer, uint16_t mt_key, uint16_t oneshot_mods) {
-    static uint16_t timer;
-    bool            allow_mods = prev_keycode == curr_keycode && prev_pressed;
-    clear_oneshot_mods();
-
-    if (curr_pressed) {
-        timer = timer_read();
-        if (target_layer >= 0) layer_on(target_layer);
-        register_code(mt_key);
-    } else {
-        unregister_code(mt_key);
-        if (target_layer >= 0) layer_off(target_layer);
-
-        if (allow_mods && timer_elapsed(timer) < TAPPING_TERM) {
-            add_oneshot_mods(oneshot_mods);
-        }
-    }
-    return false;
-}
-
 bool is_ru(void) {
     return (default_layer_state & (1UL << _RU_JCUKEN)) != 0;
 }
@@ -160,12 +137,53 @@ bool is_en(void) {
     return (default_layer_state & (1UL << _EN_LTS)) != 0;
 }
 
-void to_ru(void) {
-    set_single_default_layer(_RU_JCUKEN);
+// Only physical shortcut keys count, not one-shots or the GUI sent by toggle_lang().
+static uint8_t held_shortcut_mods;
+
+static void sync_shortcut_layer(void) {
+    const bool active = is_ru() && held_shortcut_mods;
+    if (active == layer_state_is(_EN_LTS)) {
+        return;
+    }
+
+    if (active) {
+        layer_on(_EN_LTS);
+    } else {
+        layer_off(_EN_LTS);
+    }
 }
 
-void to_en(void) {
-    set_single_default_layer(_EN_LTS);
+static void track_shortcut_mod(uint8_t keycode, bool pressed) {
+    if (pressed) {
+        held_shortcut_mods |= MOD_BIT(keycode);
+    } else {
+        held_shortcut_mods &= ~MOD_BIT(keycode);
+    }
+    sync_shortcut_layer();
+}
+
+static void set_language(uint8_t layer) {
+    set_single_default_layer(layer);
+    sync_shortcut_layer();
+}
+
+static bool handle_mod_tap_oneshot(uint8_t mt_key, uint8_t oneshot_mods) {
+    static uint16_t timer;
+    bool            allow_mods = prev_keycode == curr_keycode && prev_pressed;
+    clear_oneshot_mods();
+    track_shortcut_mod(mt_key, curr_pressed);
+
+    if (curr_pressed) {
+        timer = timer_read();
+        register_code(mt_key);
+    } else {
+        unregister_code(mt_key);
+
+        if (allow_mods && timer_elapsed(timer) < TAPPING_TERM) {
+            add_oneshot_mods(oneshot_mods);
+        }
+    }
+    return false;
 }
 
 void toggle_lang(void) {
@@ -218,15 +236,13 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     static uint16_t ru_grv_kc  = KC_NO;
 
     switch (keycode) {
+        case KC_LCTL:
+            track_shortcut_mod(KC_LCTL, curr_pressed);
+            return true;
         case KC_MT_LGUI_HYPR:
-            return handle_mod_tap_oneshot(-1, KC_LGUI, MOD_BIT(KC_LGUI) | MOD_BIT(KC_LCTL) | MOD_BIT(KC_LALT) | MOD_BIT(KC_LSFT));
+            return handle_mod_tap_oneshot(KC_LGUI, MOD_BIT(KC_LGUI) | MOD_BIT(KC_LCTL) | MOD_BIT(KC_LALT) | MOD_BIT(KC_LSFT));
         case KC_MT_LALT_CGA:
-            return handle_mod_tap_oneshot(-1, KC_LALT, MOD_BIT(KC_LGUI) | MOD_BIT(KC_LCTL) | MOD_BIT(KC_LALT));
-
-        case KC_LM_LGUI_HYPR:
-            return handle_mod_tap_oneshot(_EN_LTS, KC_LGUI, MOD_BIT(KC_LGUI) | MOD_BIT(KC_LCTL) | MOD_BIT(KC_LALT) | MOD_BIT(KC_LSFT));
-        case KC_LM_LALT_CGA:
-            return handle_mod_tap_oneshot(_EN_LTS, KC_LALT, MOD_BIT(KC_LGUI) | MOD_BIT(KC_LCTL) | MOD_BIT(KC_LALT));
+            return handle_mod_tap_oneshot(KC_LALT, MOD_BIT(KC_LGUI) | MOD_BIT(KC_LCTL) | MOD_BIT(KC_LALT));
 
         case U_DOT:
             if (curr_pressed) {
@@ -338,14 +354,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         }
     }
 
-    if ((get_mods() & MOD_MASK_GUI) && curr_pressed) {
-        if (keycode == KC_SPC) {
-            if (is_en()) {
-                to_ru();
-            } else {
-                to_en();
-            }
-        }
+    if (keycode == KC_SPC && curr_pressed && (get_mods() & MOD_MASK_GUI)) {
+        set_language(is_en() ? _RU_JCUKEN : _EN_LTS);
     }
 
     return true;
@@ -353,7 +363,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 
 void keyboard_post_init_user(void) {
     wait_ms(200);
-    to_en();
+    set_language(_EN_LTS);
 }
 
 void notify_usb_device_state_change_user(struct usb_device_state state) {
@@ -364,6 +374,6 @@ void notify_usb_device_state_change_user(struct usb_device_state state) {
         awaiting_configuration = true;
     } else if (state.configure_state == USB_DEVICE_STATE_CONFIGURED && awaiting_configuration) {
         awaiting_configuration = false;
-        to_en();
+        set_language(_EN_LTS);
     }
 }
